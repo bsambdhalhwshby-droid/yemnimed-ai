@@ -1,0 +1,73 @@
+from flask import Flask, request, render_template_string
+import os
+import google.generativeai as genai
+
+app = Flask(__name__)
+
+HTML = """
+<!DOCTYPE html>
+<html>
+<head><title>YemniMed AI 🩺</title></head>
+<body style='font-family:Arial; padding:20px;'>
+
+<h1>🩺 YemniMed AI</h1>
+
+<form method='post' enctype='multipart/form-data'>
+
+<select name="mode">
+    <option value="diagnosis">🩺 تشخيص</option>
+    <option value="medicine">💊 دواء</option>
+    <option value="prescription">🧾 وصفة</option>
+</select>
+
+<br><br>
+
+<input type='file' name='image' required><br><br>
+
+<textarea name='symptoms' placeholder='أعراض إضافية'></textarea><br><br>
+
+<button type='submit'>تحليل</button>
+</form>
+
+{% if result %}
+<h2>النتيجة:</h2>
+<p>{{result}}</p>
+{% endif %}
+
+</body>
+</html>
+"""
+
+genai.configure(api_key=os.environ.get("GEMINI_API_KEY"))
+model = genai.GenerativeModel("gemini-1.5-flash")
+
+
+@app.route("/", methods=["GET", "POST"])
+def home():
+    result = ""
+
+    if request.method == "POST":
+        image = request.files["image"]
+        mode = request.form["mode"]
+        symptoms = request.form["symptoms"]
+
+        image_bytes = image.read()
+
+        if mode == "diagnosis":
+            prompt = f"طبيب: حلل الصورة مع الأعراض: {symptoms}"
+        elif mode == "medicine":
+            prompt = "هذه صورة دواء، اشرح الاسم والاستخدام."
+        else:
+            prompt = "هذه وصفة طبية، اقرأها وفسرها."
+
+        response = model.generate_content([
+            prompt,
+            {"mime_type": "image/jpeg", "data": image_bytes}
+        ])
+
+        result = response.text
+
+    return render_template_string(HTML, result=result)
+
+
+app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
